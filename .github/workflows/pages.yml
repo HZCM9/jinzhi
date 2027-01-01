@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Unzip site
         run: |
           mkdir -p _site
@@ -36,6 +38,26 @@ jobs:
           fi
           ls -R _site | head -n 100
           test -f _site/index.html
+      - name: Restore legal pages and waffo-verify meta
+        run: |
+          git show 90e7fac:jinzhi-site.zip > /tmp/prev-site.zip
+          mkdir -p /tmp/prev-site
+          unzip -o /tmp/prev-site.zip -d /tmp/prev-site
+          for f in terms.html privacy.html; do
+            if [ ! -f "_site/$f" ]; then
+              src=$(find /tmp/prev-site -name "$f" | head -n 1)
+              test -n "$src"
+              cp "$src" "_site/$f"
+            fi
+          done
+          if ! grep -q 'waffo-verify' _site/index.html; then
+            prev_index=$(find /tmp/prev-site -name index.html | head -n 1)
+            meta=$(grep -o '<meta[^>]*waffo-verify[^>]*>' "$prev_index" | head -n 1)
+            test -n "$meta"
+            META="$meta" perl -0pi -e 's/<head[^>]*>/$& . "\n" . $ENV{META}/e' _site/index.html
+          fi
+          grep -o '<meta[^>]*waffo-verify[^>]*>' _site/index.html
+          ls -l _site/terms.html _site/privacy.html
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
